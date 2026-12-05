@@ -44,7 +44,7 @@ footer{color:var(--mut);font-size:.78rem;text-align:center;margin-top:20px;line-
 </head>
 <body>
 <main>
-  <h1><span>Dow</span>F</h1>
+  <h1><span>Box</span>F</h1>
 
   <div class="tabs">
     <button class="on" data-t="tt">TikTok</button>
@@ -56,7 +56,7 @@ footer{color:var(--mut);font-size:.78rem;text-align:center;margin-top:20px;line-
   <section class="card pane on" id="tt">
     <input id="tt-url" type="url" inputmode="url" placeholder="https://www.tiktok.com/@user/video/...">
     <div class="row">
-      <button class="btn" id="tt-go">جلب الفيديو</button>
+      <button class="btn" id="tt-go">تحميل الفيديو</button>
       <button class="btn sec" data-paste="tt-url">لصق</button>
     </div>
     <div class="err" id="tt-err"></div>
@@ -70,7 +70,7 @@ footer{color:var(--mut);font-size:.78rem;text-align:center;margin-top:20px;line-
   <section class="card pane" id="pin">
     <input id="pin-url" type="url" inputmode="url" placeholder="https://www.pinterest.com/pin/... أو pin.it/...">
     <div class="row">
-      <button class="btn pin" id="pin-go">جلب الصورة / الفيديو</button>
+      <button class="btn pin" id="pin-go">تحميل</button>
       <button class="btn sec" data-paste="pin-url">لصق</button>
     </div>
     <div class="err" id="pin-err"></div>
@@ -120,7 +120,7 @@ function setup(p, endpoint, label, onOk) {
     const url = $(p + "-url").value.trim();
     err.textContent = ""; res.style.display = "none";
     if (!url) { err.textContent = "ألصق الرابط أولًا."; return; }
-    go.disabled = true; go.textContent = "جارٍ الجلب...";
+    go.disabled = true; go.textContent = "جارٍ التحميل...";
     try {
       const r = await fetch(endpoint, {method: "POST", headers: {"Content-Type": "application/json"}, body: JSON.stringify({url})});
       const d = await r.json();
@@ -133,16 +133,16 @@ function setup(p, endpoint, label, onOk) {
   $(p + "-url").addEventListener("keydown", e => e.key === "Enter" && run());
 }
 
-setup("tt", "/api/info", "جلب الفيديو", (d, url) => {
+setup("tt", "/api/info", "تحميل", (d, url) => {
   $("tt-th").src = d.thumbnail || ""; $("tt-ti").textContent = d.title;
   $("tt-au").textContent = d.author ? "@" + d.author : "";
   $("tt-dl").href = "/api/download?url=" + encodeURIComponent(url);
 });
 
-setup("pin", "/api/pin/info", "جلب الصورة / الفيديو", d => {
+setup("pin", "/api/pin/info", "تحميل", d => {
   $("pin-th").src = d.thumbnail || ""; $("pin-ti").textContent = d.title;
-  $("pin-kind").textContent = d.kind === "video" ? "🎬 فيديو" : "🖼️ صورة بأعلى جودة";
-  $("pin-dl").textContent = d.kind === "video" ? "⬇ تحميل MP4" : "⬇ تحميل الصورة";
+  $("pin-kind").textContent = d.kind === "video" ? "تنزيل";
+  $("pin-dl").textContent = d.kind === "video" ? "تنزيل";
   $("pin-dl").href = "/api/pin/file?u=" + encodeURIComponent(d.media);
 });
 
