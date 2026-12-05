@@ -189,18 +189,15 @@
       });
     });
 
-    async function downloadViaProxy(proxyUrl, fallbackUrl, filename, statusEl) {
+    async function downloadViaProxy(proxyUrl, filename, statusEl) {
       try {
         const res = await fetch(proxyUrl);
         if (!res.ok) {
           const errData = await res.json().catch(() => ({}));
           statusEl.insertAdjacentHTML(
             "beforeend",
-            `<div class="error">تعذر التحميل المباشر عبر الخادم (${res.status}): ${errData.error || "الرابط محمي من المصدر"}. استخدم زر "فتح الرابط المباشر".</div>`
+            `<div class="error">تعذر التنزيل عبر الخادم (${res.status}): ${errData.error || "الرابط محمي من المصدر"}. جرّب "فتح الرابط المباشر" ثم حفظه من قائمة المشاركة.</div>`
           );
-          if (fallbackUrl) {
-            window.open(fallbackUrl, "_blank", "noopener,noreferrer");
-          }
           return;
         }
         const blob = await res.blob();
@@ -215,7 +212,7 @@
       } catch {
         statusEl.insertAdjacentHTML(
           "beforeend",
-          '<div class="error">حدث خطأ أثناء تنزيل الملف. جرّب زر "فتح الرابط المباشر".</div>'
+          '<div class="error">حدث خطأ أثناء التنزيل. جرّب "فتح الرابط المباشر".</div>'
         );
       }
     }
@@ -257,7 +254,7 @@
           `;
 
           document.getElementById("dlActionBtn").addEventListener("click", () => {
-            downloadViaProxy(data.proxy_url, data.media_url, filename, statusEl);
+            downloadViaProxy(data.proxy_url, filename, statusEl);
           });
         }
       } catch {
