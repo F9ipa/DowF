@@ -1,37 +1,115 @@
+from functools import lru_cache
 import io
 import os
 import re
 from urllib.parse import quote
 from bs4 import BeautifulSoup
 from flask import Flask, jsonify, render_template, request, send_file
-from PIL import Image
+from PIL import Image, ImageFilter
 import requests
 
 app = Flask(__name__)
 app.config["MAX_CONTENT_LENGTH"] = 20 * 1024 * 1024  # حد أقصى 20 ميجابايت للصور
 
-HEADERS = {
+TIKTOK_HEADERS = {
     "User-Agent": (
-        "Mozilla/5.0 (iPhone; CPU iPhone OS 17_0 like Mac OS X) "
-        "AppleWebKit/605.1.15 (KHTML, like Gecko) Version/17.0 Mobile/15E148 Safari/604.1"
+        "Mozilla/5.0 (iPhone; CPU iPhone OS 17_2 like Mac OS X) "
+        "AppleWebKit/605.1.15 (KHTML, like Gecko) Version/17.2 Mobile/15E148 Safari/604.1"
+    ),
+    "Accept": "text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8",
+    "Accept-Language": "en-US,en;q=0.9,ar;q=0.8",
+    "Referer": "https://www.tiktok.com/",
+}
+
+DOWNLOAD_HEADERS = {
+    "User-Agent": (
+        "Mozilla/5.0 (iPhone; CPU iPhone OS 17_2 like Mac OS X) "
+        "AppleWebKit/605.1.15 (KHTML, like Gecko) Version/17.2 Mobile/15E148 Safari/604.1"
     ),
     "Referer": "https://www.tiktok.com/",
 }
 
 
+def extract_tiktok_id(url: str) -> str | None:
+    match = re.search(r"/(?:video|photo)/(\d+)", url)
+    return match.group(1) if match else None
+
+
+def _clean_escaped_url(raw_url: str) -> str:
+    try:
+        decoded = raw_url.encode("utf-8").decode("unicode_escape")
+    except Exception:
+        decoded = raw_url
+    return decoded.replace("\\/", "/").replace("\\u0026", "&").strip()
+
+
+def _pick_clean_tiktok_candidate(html: str) -> str | None:
+    patterns = [
+        r'"(?:playAddr|downloadAddr|play_url|url)"\s*:\s*"(https?:[^"]+)"',
+        r'https?://[^"\'\\s<>]*(?:tiktokcdn|muscdn|byteoversea)[^"\'\\s<>]*(?:\.mp4|video)[^"\'\\s<>]*',
+    ]
+    candidates: list[str] = []
+    for pat in patterns:
+        for raw in re.findall(pat, html):
+            clean = _clean_escaped_url(raw)
+            if clean.startswith("http") and clean not in candidates:
+                candidates.append(clean)
+
+    # تفضيل الروابط الخالية من العلامة المائية أو علامات wm
+    for link in candidates:
+        low = link.lower()
+        if "watermark" not in low and "/wm" not in low and "wm_" not in low:
+            return link
+
+    return candidates[0] if candidates else None
+
+
 def resolve_tiktok_url(input_url: str) -> str | None:
-    resp = requests.get(input_url, headers=HEADERS, allow_redirects=True, timeout=20)
+    session = requests.Session()
+    resp = session.get(input_url, headers=TIKTOK_HEADERS, allow_redirects=True, timeout=20)
     resp.raise_for_status()
 
-    page_resp = requests.get(resp.url, headers=HEADERS, timeout=20)
-    page_resp.raise_for_status()
-    html = page_resp.text
+    final_url = resp.url
+    video_id = extract_tiktok_id(final_url)
 
-    candidates = re.findall(r"https?://[^\"'\\s<>]+\.mp4[^\"'\\s<>]*", html)
-    for raw_link in candidates:
-        clean_link = raw_link.encode("utf-8").decode("unicode_escape").replace("\\/", "/")
-        if "watermark" not in clean_link.lower():
-            return clean_link
+    # 1. البحث في الصفحة النهائية بعد فك التحويلات
+    found = _pick_clean_tiktok_candidate(resp.text)
+    if found:
+        return found
+
+    # 2. محاولة طلب رابط الفيديو المباشر بالمعرف
+    if video_id:
+        for alt_url in (
+            f"https://www.tiktok.com/@i/video/{video_id}",
+            f"https://m.tiktok.com/v/{video_id}.html",
+        ):
+            try:
+                alt_resp = session.get(alt_url, headers=TIKTOK_HEADERS, timeout=20)
+                if alt_resp.ok:
+                    alt_found = _pick_clean_tiktok_candidate(alt_resp.text)
+                    if alt_found:
+                        return alt_found
+            except requests.RequestException:
+                continue
+
+    # 3. مسار احتياطي عبر متغير بيئة اختياري إن تم ضبطه على Render
+    resolver_api = os.environ.get("TIKTOK_RESOLVER_API", "").strip()
+    if resolver_api:
+        try:
+            api_resp = session.get(
+                resolver_api,
+                params={"url": final_url, "id": video_id or ""},
+                timeout=20,
+            )
+            if api_resp.ok:
+                data = api_resp.json()
+                for key in ("no_watermark", "play", "download_url", "video_url", "url"):
+                    val = data.get(key)
+                    if isinstance(val, str) and val.startswith("http"):
+                        return val
+        except Exception:
+            pass
+
     return None
 
 
@@ -47,18 +125,20 @@ def resolve_pinterest_media(input_url: str) -> dict | None:
     resp.raise_for_status()
     html = resp.text
 
-    # محاولة التقاط رابط فيديو MP4 إن وُجد في الصفحة
     mp4_matches = re.findall(
         r"https?://v[0-9a-zA-Z.-]*\.pinimg\.com/[^\"'\\s<>]+\.mp4", html
     )
     if mp4_matches:
-        return {"type": "video", "url": mp4_matches[0].replace("\\/", "/")}
+        return {"type": "video", "url": _clean_escaped_url(mp4_matches[0])}
 
-    # استخراج رابط الصورة عالية الجودة عبر meta أو i.pinimg.com
     soup = BeautifulSoup(html, "html.parser")
     og_img = soup.find("meta", property="og:image")
     if og_img and og_img.get("content"):
-        img_url = og_img["content"].replace("/236x/", "/originals/").replace("/474x/", "/originals/")
+        img_url = (
+            og_img["content"]
+            .replace("/236x/", "/originals/")
+            .replace("/474x/", "/originals/")
+        )
         return {"type": "image", "url": img_url}
 
     img_matches = re.findall(
@@ -66,34 +146,45 @@ def resolve_pinterest_media(input_url: str) -> dict | None:
         html,
     )
     if img_matches:
-        best = img_matches[0].replace("\\/", "/")
+        best = _clean_escaped_url(img_matches[0])
         best = re.sub(r"i\.pinimg\.com/\d+x/", "i.pinimg.com/originals/", best)
         return {"type": "image", "url": best}
 
     return None
 
 
-def remove_background_lightweight(img: Image.Image) -> Image.Image:
-    """
-    يحاول استخدام rembg إن كانت مثبتة؛ وإلا يزيل الخلفية اللونية المحيطة بالزوايا كبديل خفيف.
-    """
-    try:
-        from rembg import remove  # type: ignore
+@lru_cache(maxsize=1)
+def get_rembg_session():
+    from rembg import new_session
 
+    return new_session("u2netp")
+
+
+def remove_background_smart(img: Image.Image) -> Image.Image:
+    rgba = img.convert("RGBA")
+    max_side = 1600
+    if max(rgba.size) > max_side:
+        rgba.thumbnail((max_side, max_side), Image.Resampling.LANCZOS)
+
+    try:
+        from rembg import remove
+
+        session = get_rembg_session()
         buf = io.BytesIO()
-        img.convert("RGBA").save(buf, format="PNG")
-        out_bytes = remove(buf.getvalue())
-        return Image.open(io.BytesIO(out_bytes)).convert("RGBA")
+        rgba.save(buf, format="PNG")
+        out_bytes = remove(buf.getvalue(), session=session)
+        result = Image.open(io.BytesIO(out_bytes)).convert("RGBA")
+        alpha = result.split()[3].filter(ImageFilter.GaussianBlur(radius=0.4))
+        result.putalpha(alpha)
+        return result
     except Exception:
-        rgba = img.convert("RGBA")
         pixels = rgba.load()
         w, h = rgba.size
         bg = pixels[0, 0][:3]
-        tolerance = 32
-
+        tolerance = 28
         for y in range(h):
             for x in range(w):
-                r, g, b, a = pixels[x, y]
+                r, g, b, _ = pixels[x, y]
                 if (
                     abs(r - bg[0]) <= tolerance
                     and abs(g - bg[1]) <= tolerance
@@ -118,7 +209,14 @@ def api_tiktok():
     try:
         media_url = resolve_tiktok_url(url)
         if not media_url:
-            return jsonify({"error": "تعذر استخراج رابط مباشر غير موسوم حالياً."}), 404
+            return (
+                jsonify(
+                    {
+                        "error": "تعذر استخراج رابط مباشر غير موسوم حالياً. قد تتطلب الصفحة تحدي تحقق أو ضبط متغير TIKTOK_RESOLVER_API."
+                    }
+                ),
+                404,
+            )
         proxy_url = f"/proxy?url={quote(media_url, safe='')}&filename=tiktok_video.mp4"
         return jsonify({"status": "ok", "media_url": media_url, "proxy_url": proxy_url})
     except requests.RequestException as exc:
@@ -158,12 +256,17 @@ def proxy_download():
         return jsonify({"error": "رابط غير صالح."}), 400
 
     try:
-        r = requests.get(target_url, headers=HEADERS, stream=True, timeout=30)
+        r = requests.get(target_url, headers=DOWNLOAD_HEADERS, timeout=40)
         r.raise_for_status()
         content_type = r.headers.get("Content-Type", "application/octet-stream")
         buf = io.BytesIO(r.content)
         buf.seek(0)
-        return send_file(buf, mimetype=content_type, as_attachment=True, download_name=filename)
+        return send_file(
+            buf,
+            mimetype=content_type,
+            as_attachment=True,
+            download_name=filename,
+        )
     except requests.RequestException as exc:
         return jsonify({"error": f"فشل تنزيل الملف: {exc}"}), 502
 
@@ -198,7 +301,7 @@ def api_remove_bg():
 
     try:
         img = Image.open(file.stream)
-        cleaned = remove_background_lightweight(img)
+        cleaned = remove_background_smart(img)
         out_buf = io.BytesIO()
         cleaned.save(out_buf, format="PNG")
         out_buf.seek(0)
