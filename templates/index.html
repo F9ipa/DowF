@@ -1,0 +1,251 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>أدوات الوسائط والصور — Web App</title>
+  <style>
+    :root {
+      --bg: #0b0d17;
+      --card: #141928;
+      --border: #263047;
+      --text: #f1f5f9;
+      --muted: #94a3b8;
+      --accent: #3b82f6;
+      --success: #16a34a;
+      --danger: #f87171;
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      font-family: system-ui, -apple-system, sans-serif;
+      background: var(--bg);
+      color: var(--text);
+      padding: 24px 16px;
+      display: flex;
+      justify-content: center;
+    }
+    .container {
+      width: 100%;
+      max-width: 720px;
+    }
+    h1 { margin: 0 0 6px; font-size: 1.5rem; }
+    .sub { margin: 0 0 20px; color: var(--muted); font-size: 0.95rem; }
+    .tabs {
+      display: grid;
+      grid-template-columns: repeat(4, 1fr);
+      gap: 8px;
+      margin-bottom: 16px;
+    }
+    .tab-btn {
+      padding: 10px 8px;
+      border-radius: 10px;
+      border: 1px solid var(--border);
+      background: var(--card);
+      color: var(--muted);
+      font-weight: 600;
+      font-size: 0.88rem;
+      cursor: pointer;
+    }
+    .tab-btn.active {
+      background: var(--accent);
+      color: #fff;
+      border-color: var(--accent);
+    }
+    .panel {
+      display: none;
+      background: var(--card);
+      border: 1px solid var(--border);
+      border-radius: 14px;
+      padding: 22px;
+    }
+    .panel.active { display: block; }
+    label { display: block; margin-bottom: 8px; font-weight: 600; font-size: 0.92rem; }
+    input[type="url"], input[type="file"] {
+      width: 100%;
+      padding: 12px;
+      border-radius: 10px;
+      border: 1px solid var(--border);
+      background: var(--bg);
+      color: var(--text);
+      margin-bottom: 14px;
+      font-size: 0.95rem;
+    }
+    .action-btn {
+      width: 100%;
+      padding: 12px;
+      border: none;
+      border-radius: 10px;
+      background: var(--accent);
+      color: #fff;
+      font-size: 1rem;
+      font-weight: 600;
+      cursor: pointer;
+    }
+    .action-btn:disabled { opacity: 0.6; cursor: not-allowed; }
+    .status {
+      margin-top: 16px;
+      font-size: 0.92rem;
+      line-height: 1.6;
+    }
+    .status a {
+      display: inline-block;
+      margin-top: 8px;
+      padding: 10px 16px;
+      border-radius: 8px;
+      background: var(--success);
+      color: #fff;
+      text-decoration: none;
+      font-weight: 600;
+    }
+    .error { color: var(--danger); }
+    @media (max-width: 600px) {
+      .tabs { grid-template-columns: repeat(2, 1fr); }
+    }
+  </style>
+</head>
+<body>
+  <div class="container">
+    <h1>أدوات التحميل ومعالجة الصور</h1>
+    <p class="sub">تطبيق ويب متكامل للتحميل من TikTok وPinterest وتحويل الصور إلى PNG وحذف الخلفية.</p>
+
+    <div class="tabs">
+      <button class="tab-btn active" data-tab="tiktok">تحميل TikTok</button>
+      <button class="tab-btn" data-tab="pinterest">تحميل Pinterest</button>
+      <button class="tab-btn" data-tab="topng">تحويل إلى PNG</button>
+      <button class="tab-btn" data-tab="nobg">حذف الخلفية</button>
+    </div>
+
+    <!-- 1. TikTok -->
+    <div class="panel active" id="panel-tiktok">
+      <label for="ttUrl">رابط فيديو TikTok</label>
+      <input id="ttUrl" type="url" placeholder="https://www.tiktok.com/@user/video/..." />
+      <button class="action-btn" id="ttBtn" type="button">استخراج وتنزيل الفيديو</button>
+      <div class="status" id="ttStatus"></div>
+    </div>
+
+    <!-- 2. Pinterest -->
+    <div class="panel" id="panel-pinterest">
+      <label for="pinUrl">رابط منشور Pinterest</label>
+      <input id="pinUrl" type="url" placeholder="https://www.pinterest.com/pin/..." />
+      <button class="action-btn" id="pinBtn" type="button">جلب وسائط Pinterest</button>
+      <div class="status" id="pinStatus"></div>
+    </div>
+
+    <!-- 3. To PNG -->
+    <div class="panel" id="panel-topng">
+      <label for="pngFile">اختر صورة لتحويلها إلى PNG</label>
+      <input id="pngFile" type="file" accept="image/*" />
+      <button class="action-btn" id="pngBtn" type="button">تحويل وتنزيل بصيغة PNG</button>
+      <div class="status" id="pngStatus"></div>
+    </div>
+
+    <!-- 4. Remove BG -->
+    <div class="panel" id="panel-nobg">
+      <label for="bgFile">اختر صورة لحذف الخلفية</label>
+      <input id="bgFile" type="file" accept="image/*" />
+      <button class="action-btn" id="bgBtn" type="button">حذف الخلفية وتنزيل PNG</button>
+      <div class="status" id="bgStatus"></div>
+    </div>
+  </div>
+
+  <script>
+    document.querySelectorAll(".tab-btn").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        document.querySelectorAll(".tab-btn").forEach((b) => b.classList.remove("active"));
+        document.querySelectorAll(".panel").forEach((p) => p.classList.remove("active"));
+        btn.classList.add("active");
+        document.getElementById("panel-" + btn.dataset.tab).classList.add("active");
+      });
+    });
+
+    async function handleLinkEndpoint(endpoint, inputEl, statusEl, btnEl, label) {
+      const url = inputEl.value.trim();
+      statusEl.innerHTML = "";
+      if (!url) {
+        statusEl.innerHTML = '<span class="error">يرجى إدخال الرابط أولاً.</span>';
+        return;
+      }
+      btnEl.disabled = true;
+      btnEl.textContent = "جاري المعالجة...";
+      try {
+        const res = await fetch(endpoint, {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ url })
+        });
+        const data = await res.json();
+        if (!res.ok) {
+          statusEl.innerHTML = `<span class="error">${data.error || "تعذر إتمام العملية."}</span>`;
+        } else {
+          statusEl.innerHTML = `
+            <div>تم تجهيز الملف بنجاح:</div>
+            <a href="${data.proxy_url}">${label}</a>
+          `;
+        }
+      } catch {
+        statusEl.innerHTML = '<span class="error">حدث خطأ في الاتصال بالخادم.</span>';
+      } finally {
+        btnEl.disabled = false;
+        btnEl.textContent = label;
+      }
+    }
+
+    async function handleFileDownload(endpoint, fileEl, statusEl, btnEl, defaultName) {
+      const file = fileEl.files[0];
+      statusEl.innerHTML = "";
+      if (!file) {
+        statusEl.innerHTML = '<span class="error">يرجى اختيار ملف صورة أولاً.</span>';
+        return;
+      }
+      btnEl.disabled = true;
+      btnEl.textContent = "جاري المعالجة...";
+      try {
+        const fd = new FormData();
+        fd.append("image", file);
+        const res = await fetch(endpoint, { method: "POST", body: fd });
+        if (!res.ok) {
+          const errData = await res.json().catch(() => ({}));
+          statusEl.innerHTML = `<span class="error">${errData.error || "فشلت معالجة الصورة."}</span>`;
+          return;
+        }
+        const blob = await res.blob();
+        const dlUrl = URL.createObjectURL(blob);
+        const a = document.createElement("a");
+        a.href = dlUrl;
+        a.download = defaultName;
+        document.body.appendChild(a);
+        a.click();
+        a.remove();
+        setTimeout(() => URL.revokeObjectURL(dlUrl), 3000);
+        statusEl.textContent = "تمت المعالجة وبدأ التنزيل.";
+      } catch {
+        statusEl.innerHTML = '<span class="error">حدث خطأ أثناء رفع أو معالجة الصورة.</span>';
+      } finally {
+        btnEl.disabled = false;
+        btnEl.textContent = "تنفيذ العملية";
+      }
+    }
+
+    const ttBtn = document.getElementById("ttBtn");
+    ttBtn.addEventListener("click", () =>
+      handleLinkEndpoint("/api/tiktok", document.getElementById("ttUrl"), document.getElementById("ttStatus"), ttBtn, "تحميل ملف الفيديو")
+    );
+
+    const pinBtn = document.getElementById("pinBtn");
+    pinBtn.addEventListener("click", () =>
+      handleLinkEndpoint("/api/pinterest", document.getElementById("pinUrl"), document.getElementById("pinStatus"), pinBtn, "تحميل ملف Pinterest")
+    );
+
+    const pngBtn = document.getElementById("pngBtn");
+    pngBtn.addEventListener("click", () =>
+      handleFileDownload("/api/to-png", document.getElementById("pngFile"), document.getElementById("pngStatus"), pngBtn, "converted.png")
+    );
+
+    const bgBtn = document.getElementById("bgBtn");
+    bgBtn.addEventListener("click", () =>
+      handleFileDownload("/api/remove-bg", document.getElementById("bgFile"), document.getElementById("bgStatus"), bgBtn, "no_bg.png")
+    );
+  </script>
+</body>
+</html>
