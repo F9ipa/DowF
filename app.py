@@ -26,7 +26,10 @@ DOWNLOAD_HEADERS = {
         "Mozilla/5.0 (iPhone; CPU iPhone OS 17_2 like Mac OS X) "
         "AppleWebKit/605.1.15 (KHTML, like Gecko) Version/17.2 Mobile/15E148 Safari/604.1"
     ),
+    "Accept": "video/webm,video/ogg,video/*;q=0.9,application/ogg;q=0.7,audio/*;q=0.6,*/*;q=0.5",
+    "Accept-Language": "en-US,en;q=0.9,ar;q=0.8",
     "Referer": "https://www.tiktok.com/",
+    "Origin": "https://www.tiktok.com",
 }
 
 
@@ -43,6 +46,44 @@ def _clean_escaped_url(raw_url: str) -> str:
     return decoded.replace("\\/", "/").replace("\\u0026", "&").strip()
 
 
+def _extract_via_snaptik_api(session: requests.Session, tiktok_url: str) -> dict | None:
+    x_verify = os.environ.get("SNAPTIK_X_VERIFY", "").strip()
+    if not x_verify:
+        return None
+
+    headers = {
+        "User-Agent": TIKTOK_HEADERS["User-Agent"],
+        "Accept": "application/json, text/javascript, */*; q=0.01",
+        "Accept-Language": "ar,en-US;q=0.9,en;q=0.8",
+        "X-Requested-With": "XMLHttpRequest",
+        "X-Verify": x_verify,
+        "Referer": "https://snaptik.app/ar3",
+    }
+
+    try:
+        resp = session.get(
+            "https://snaptik.app/api/extract",
+            params={"url": tiktok_url},
+            headers=headers,
+            timeout=20,
+        )
+        resp.raise_for_status()
+        payload = resp.json()
+        if payload.get("success") and isinstance(payload.get("data"), dict):
+            data = payload["data"]
+            dl = data.get("downloadUrl")
+            if isinstance(dl, str) and dl.startswith("http"):
+                return {
+                    "media_url": _clean_escaped_url(dl),
+                    "thumbnail": _clean_escaped_url(data.get("thumbnail") or ""),
+                    "author": (data.get("author") or {}).get("name") or "",
+                }
+    except Exception:
+        return None
+
+    return None
+
+
 def _pick_clean_tiktok_candidate(html: str) -> str | None:
     patterns = [
         r'"(?:playAddr|downloadAddr|play_url|url)"\s*:\s*"(https?:[^"]+)"',
@@ -55,7 +96,6 @@ def _pick_clean_tiktok_candidate(html: str) -> str | None:
             if clean.startswith("http") and clean not in candidates:
                 candidates.append(clean)
 
-    # تفضيل الروابط الخالية من العلامة المائية أو علامات wm
     for link in candidates:
         low = link.lower()
         if "watermark" not in low and "/wm" not in low and "wm_" not in low:
@@ -64,7 +104,7 @@ def _pick_clean_tiktok_candidate(html: str) -> str | None:
     return candidates[0] if candidates else None
 
 
-def resolve_tiktok_url(input_url: str) -> str | None:
+def resolve_tiktok_media(input_url: str) -> dict | None:
     session = requests.Session()
     resp = session.get(input_url, headers=TIKTOK_HEADERS, allow_redirects=True, timeout=20)
     resp.raise_for_status()
@@ -72,12 +112,17 @@ def resolve_tiktok_url(input_url: str) -> str | None:
     final_url = resp.url
     video_id = extract_tiktok_id(final_url)
 
-    # 1. البحث في الصفحة النهائية بعد فك التحويلات
+    # 1. المحاولة عبر /api/extract إذا تم ضبط SNAPTIK_X_VERIFY
+    via_extract = _extract_via_snaptik_api(session, final_url)
+    if via_extract:
+        return via_extract
+
+    # 2. البحث في الصفحة النهائية بعد فك التحويلات
     found = _pick_clean_tiktok_candidate(resp.text)
     if found:
-        return found
+        return {"media_url": found, "thumbnail": "", "author": ""}
 
-    # 2. محاولة طلب رابط الفيديو المباشر بالمعرف
+    # 3. محاولة طلب رابط الفيديو المباشر بالمعرف
     if video_id:
         for alt_url in (
             f"https://www.tiktok.com/@i/video/{video_id}",
@@ -88,11 +133,11 @@ def resolve_tiktok_url(input_url: str) -> str | None:
                 if alt_resp.ok:
                     alt_found = _pick_clean_tiktok_candidate(alt_resp.text)
                     if alt_found:
-                        return alt_found
+                        return {"media_url": alt_found, "thumbnail": "", "author": ""}
             except requests.RequestException:
                 continue
 
-    # 3. مسار احتياطي عبر متغير بيئة اختياري إن تم ضبطه على Render
+    # 4. مسار احتياطي عبر متغير بيئة اختياري إن تم ضبطه على Render
     resolver_api = os.environ.get("TIKTOK_RESOLVER_API", "").strip()
     if resolver_api:
         try:
@@ -103,10 +148,14 @@ def resolve_tiktok_url(input_url: str) -> str | None:
             )
             if api_resp.ok:
                 data = api_resp.json()
-                for key in ("no_watermark", "play", "download_url", "video_url", "url"):
+                for key in ("no_watermark", "play", "download_url", "downloadUrl", "video_url", "url"):
                     val = data.get(key)
                     if isinstance(val, str) and val.startswith("http"):
-                        return val
+                        return {
+                            "media_url": _clean_escaped_url(val),
+                            "thumbnail": _clean_escaped_url(data.get("thumbnail") or ""),
+                            "author": str(data.get("author") or ""),
+                        }
         except Exception:
             pass
 
@@ -181,7 +230,7 @@ def remove_background_smart(img: Image.Image) -> Image.Image:
         pixels = rgba.load()
         w, h = rgba.size
         bg = pixels[0, 0][:3]
-        tolerance = 28
+        tolerance = 30
         for y in range(h):
             for x in range(w):
                 r, g, b, _ = pixels[x, y]
@@ -207,18 +256,27 @@ def api_tiktok():
         return jsonify({"error": "يرجى إدخال رابط فيديو TikTok صحيح."}), 400
 
     try:
-        media_url = resolve_tiktok_url(url)
-        if not media_url:
+        result = resolve_tiktok_media(url)
+        if not result or not result.get("media_url"):
             return (
                 jsonify(
                     {
-                        "error": "تعذر استخراج رابط مباشر غير موسوم حالياً. قد تتطلب الصفحة تحدي تحقق أو ضبط متغير TIKTOK_RESOLVER_API."
+                        "error": "تعذر استخراج رابط مباشر غير موسوم حالياً. تأكد من ضبط SNAPTIK_X_VERIFY أو TIKTOK_RESOLVER_API في Render."
                     }
                 ),
                 404,
             )
+        media_url = result["media_url"]
         proxy_url = f"/proxy?url={quote(media_url, safe='')}&filename=tiktok_video.mp4"
-        return jsonify({"status": "ok", "media_url": media_url, "proxy_url": proxy_url})
+        return jsonify(
+            {
+                "status": "ok",
+                "media_url": media_url,
+                "proxy_url": proxy_url,
+                "thumbnail": result.get("thumbnail", ""),
+                "author": result.get("author", ""),
+            }
+        )
     except requests.RequestException as exc:
         return jsonify({"error": f"تعذر الوصول إلى الرابط: {exc}"}), 502
 
@@ -256,7 +314,7 @@ def proxy_download():
         return jsonify({"error": "رابط غير صالح."}), 400
 
     try:
-        r = requests.get(target_url, headers=DOWNLOAD_HEADERS, timeout=40)
+        r = requests.get(target_url, headers=DOWNLOAD_HEADERS, timeout=45)
         r.raise_for_status()
         content_type = r.headers.get("Content-Type", "application/octet-stream")
         buf = io.BytesIO(r.content)
