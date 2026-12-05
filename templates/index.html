@@ -98,6 +98,18 @@
       text-decoration: none;
       font-weight: 600;
     }
+    .preview-box {
+      margin-top: 14px;
+      background: repeating-conic-gradient(#1f2937 0% 25%, #111827 0% 50%) 50% / 16px 16px;
+      border-radius: 10px;
+      padding: 10px;
+      text-align: center;
+    }
+    .preview-box img, .preview-box video {
+      max-width: 100%;
+      max-height: 280px;
+      border-radius: 8px;
+    }
     .error { color: var(--danger); }
     @media (max-width: 600px) {
       .tabs { grid-template-columns: repeat(2, 1fr); }
@@ -107,7 +119,7 @@
 <body>
   <div class="container">
     <h1>أدوات التحميل ومعالجة الصور</h1>
-    <p class="sub">تطبيق ويب متكامل للتحميل من TikTok وPinterest وتحويل الصور إلى PNG وحذف الخلفية.</p>
+    <p class="sub">تطبيق ويب للتحميل من TikTok وPinterest وتحويل الصور إلى PNG وحذف الخلفية.</p>
 
     <div class="tabs">
       <button class="tab-btn active" data-tab="tiktok">تحميل TikTok</button>
@@ -159,13 +171,14 @@
       });
     });
 
-    async function handleLinkEndpoint(endpoint, inputEl, statusEl, btnEl, label) {
+    async function handleLinkEndpoint(endpoint, inputEl, statusEl, btnEl, label, isVideo = false) {
       const url = inputEl.value.trim();
       statusEl.innerHTML = "";
       if (!url) {
         statusEl.innerHTML = '<span class="error">يرجى إدخال الرابط أولاً.</span>';
         return;
       }
+      const originalText = btnEl.textContent;
       btnEl.disabled = true;
       btnEl.textContent = "جاري المعالجة...";
       try {
@@ -178,8 +191,12 @@
         if (!res.ok) {
           statusEl.innerHTML = `<span class="error">${data.error || "تعذر إتمام العملية."}</span>`;
         } else {
+          const previewHtml = (isVideo || data.media_type === "video")
+            ? `<div class="preview-box"><video src="${data.media_url}" controls playsinline></video></div>`
+            : `<div class="preview-box"><img src="${data.media_url}" alt="معاينة" /></div>`;
           statusEl.innerHTML = `
             <div>تم تجهيز الملف بنجاح:</div>
+            ${previewHtml}
             <a href="${data.proxy_url}">${label}</a>
           `;
         }
@@ -187,17 +204,18 @@
         statusEl.innerHTML = '<span class="error">حدث خطأ في الاتصال بالخادم.</span>';
       } finally {
         btnEl.disabled = false;
-        btnEl.textContent = label;
+        btnEl.textContent = originalText;
       }
     }
 
-    async function handleFileDownload(endpoint, fileEl, statusEl, btnEl, defaultName) {
+    async function handleFileDownload(endpoint, fileEl, statusEl, btnEl, defaultName, showPreview = false) {
       const file = fileEl.files[0];
       statusEl.innerHTML = "";
       if (!file) {
         statusEl.innerHTML = '<span class="error">يرجى اختيار ملف صورة أولاً.</span>';
         return;
       }
+      const originalText = btnEl.textContent;
       btnEl.disabled = true;
       btnEl.textContent = "جاري المعالجة...";
       try {
@@ -217,34 +235,38 @@
         document.body.appendChild(a);
         a.click();
         a.remove();
-        setTimeout(() => URL.revokeObjectURL(dlUrl), 3000);
-        statusEl.textContent = "تمت المعالجة وبدأ التنزيل.";
+
+        const previewHtml = showPreview
+          ? `<div class="preview-box"><img src="${dlUrl}" alt="النتيجة بعد حذف الخلفية" /></div>`
+          : "";
+        statusEl.innerHTML = `<div>تمت المعالجة وبدأ التنزيل.</div>${previewHtml}`;
+        setTimeout(() => URL.revokeObjectURL(dlUrl), 15000);
       } catch {
         statusEl.innerHTML = '<span class="error">حدث خطأ أثناء رفع أو معالجة الصورة.</span>';
       } finally {
         btnEl.disabled = false;
-        btnEl.textContent = "تنفيذ العملية";
+        btnEl.textContent = originalText;
       }
     }
 
     const ttBtn = document.getElementById("ttBtn");
     ttBtn.addEventListener("click", () =>
-      handleLinkEndpoint("/api/tiktok", document.getElementById("ttUrl"), document.getElementById("ttStatus"), ttBtn, "تحميل ملف الفيديو")
+      handleLinkEndpoint("/api/tiktok", document.getElementById("ttUrl"), document.getElementById("ttStatus"), ttBtn, "تحميل ملف الفيديو", true)
     );
 
     const pinBtn = document.getElementById("pinBtn");
     pinBtn.addEventListener("click", () =>
-      handleLinkEndpoint("/api/pinterest", document.getElementById("pinUrl"), document.getElementById("pinStatus"), pinBtn, "تحميل ملف Pinterest")
+      handleLinkEndpoint("/api/pinterest", document.getElementById("pinUrl"), document.getElementById("pinStatus"), pinBtn, "تحميل ملف Pinterest", false)
     );
 
     const pngBtn = document.getElementById("pngBtn");
     pngBtn.addEventListener("click", () =>
-      handleFileDownload("/api/to-png", document.getElementById("pngFile"), document.getElementById("pngStatus"), pngBtn, "converted.png")
+      handleFileDownload("/api/to-png", document.getElementById("pngFile"), document.getElementById("pngStatus"), pngBtn, "converted.png", false)
     );
 
     const bgBtn = document.getElementById("bgBtn");
     bgBtn.addEventListener("click", () =>
-      handleFileDownload("/api/remove-bg", document.getElementById("bgFile"), document.getElementById("bgStatus"), bgBtn, "no_bg.png")
+      handleFileDownload("/api/remove-bg", document.getElementById("bgFile"), document.getElementById("bgStatus"), bgBtn, "no_bg.png", true)
     );
   </script>
 </body>
