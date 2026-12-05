@@ -4,98 +4,249 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="color-scheme" content="dark">
-<title>DowF</title>
+<title>Box F</title>
 <style>
-:root{--bg:#0b0b10;--card:#15151d;--line:#262633;--txt:#f2f2f7;--mut:#8b8b9d;--a:#fe2c55;--b:#25f4ee;--p:#e60023}
+:root{
+  --bg:#000000;
+  --card:#09090b;
+  --card-2:#111114;
+  --line:#1c1c21;
+  --line-hover:#2d2d35;
+  --txt:#f4f4f6;
+  --mut:#7c7c88;
+  --a:#fe2c55;
+  --b:#25f4ee;
+  --p:#e60023;
+  --ok:#10b981;
+  --err:#ff6b81;
+}
 *{box-sizing:border-box}
-body{margin:0;min-height:100vh;background:radial-gradient(circle at 20% 0,#1a1030 0,transparent 40%),radial-gradient(circle at 90% 100%,#06242a 0,transparent 40%),var(--bg);color:var(--txt);font-family:system-ui,-apple-system,"Segoe UI",Tahoma,sans-serif;display:flex;justify-content:center;padding:max(24px,env(safe-area-inset-top)) 16px 32px}
+html,body{margin:0;min-height:100vh;background:#000000;color:var(--txt);font-family:system-ui,-apple-system,"Segoe UI",Tahoma,sans-serif;-webkit-font-smoothing:antialiased}
+body{display:flex;justify-content:center;padding:max(24px,env(safe-area-inset-top)) 16px 36px}
 main{width:100%;max-width:500px}
-h1{font-size:1.5rem;margin:12px 0 18px;text-align:center}
+
+header{display:flex;align-items:center;justify-content:space-between;margin:10px 0 18px;padding:0 2px}
+.brand{display:flex;align-items:center;gap:10px}
+.logo{
+  width:38px;height:38px;border-radius:11px;
+  background:#09090b;border:1px solid var(--line);
+  display:grid;place-items:center;font-weight:900;font-size:1.05rem;letter-spacing:.4px;color:#fff
+}
+h1{font-size:1.45rem;margin:0;font-weight:800;letter-spacing:.2px}
 h1 span{background:linear-gradient(90deg,var(--b),var(--a));-webkit-background-clip:text;background-clip:text;color:transparent}
-.tabs{display:flex;gap:6px;background:var(--card);border:1px solid var(--line);border-radius:14px;padding:5px;margin-bottom:14px}
-.tabs button{flex:1;padding:11px 4px;border:0;border-radius:10px;background:transparent;color:var(--mut);font-size:.9rem;font-weight:700;cursor:pointer}
-.tabs button.on{background:#262633;color:var(--txt)}
-.card{background:var(--card);border:1px solid var(--line);border-radius:18px;padding:16px}
-.pane{display:none}.pane.on{display:block}
-input[type=url]{width:100%;background:#0e0e14;border:1px solid var(--line);color:var(--txt);border-radius:12px;padding:14px;font-size:1rem;direction:ltr;text-align:left;outline:none}
-input[type=url]:focus{border-color:var(--b)}
+.pill{
+  font-size:.74rem;color:var(--mut);background:#09090b;border:1px solid var(--line);
+  padding:5px 10px;border-radius:999px;font-weight:600
+}
+
+.tabs{
+  position:relative;display:grid;grid-template-columns:repeat(3,1fr);
+  background:var(--card);border:1px solid var(--line);border-radius:14px;padding:4px;margin-bottom:14px
+}
+.tabs button{
+  position:relative;z-index:1;padding:11px 6px;border:0;border-radius:10px;
+  background:transparent;color:var(--mut);font-size:.88rem;font-weight:700;
+  cursor:pointer;transition:color .2s ease;font-family:inherit
+}
+.tabs button.on{color:#fff;background:#141418;box-shadow:inset 0 0 0 1px #24242b}
+
+.card{
+  background:var(--card);border:1px solid var(--line);border-radius:18px;padding:16px;
+  box-shadow:0 16px 40px rgba(0,0,0,.75)
+}
+.pane{display:none;animation:fadeIn .2s ease}
+.pane.on{display:block}
+@keyframes fadeIn{from{opacity:0;transform:translateY(4px)}to{opacity:1;transform:translateY(0)}}
+
+.field-wrap{position:relative}
+input[type=url]{
+  width:100%;background:#050507;border:1px solid var(--line);color:var(--txt);
+  border-radius:12px;padding:14px 14px 14px 40px;font-size:.96rem;
+  direction:ltr;text-align:left;outline:none;transition:border-color .18s ease,background .18s ease
+}
+input[type=url]:focus{border-color:#3a3a45;background:#070709}
+input[type=url]::placeholder{color:#52525e}
+
+.clear-btn{
+  position:absolute;left:8px;top:50%;transform:translateY(-50%);
+  width:28px;height:28px;border-radius:8px;border:0;background:transparent;
+  color:var(--mut);cursor:pointer;display:none;place-items:center;font-size:.9rem;
+  transition:background .15s,color .15s
+}
+.clear-btn:hover{background:#15151a;color:#fff}
+.clear-btn.show{display:grid}
+
 .row{display:flex;gap:8px;margin-top:10px}
-.btn{flex:1;border:0;border-radius:12px;padding:14px;font-size:1rem;font-weight:700;cursor:pointer;color:#fff;background:linear-gradient(90deg,var(--a),#ff5a7a);text-align:center;text-decoration:none;display:block}
-.btn.pin{background:linear-gradient(90deg,var(--p),#ff4d63)}
-.btn.sec{flex:0 0 auto;background:#232331;color:var(--txt)}
-.btn.dl{margin-top:14px;background:linear-gradient(90deg,#14c9c3,var(--b));color:#04201f}
-.btn:disabled{opacity:.6;cursor:wait}
-.err{color:#ff7a8f;margin-top:12px;text-align:center;font-size:.92rem;min-height:1em}
-.res{display:none;margin-top:16px}
+.btn{
+  flex:1;border:0;border-radius:12px;padding:13px 14px;font-size:.96rem;font-weight:700;
+  cursor:pointer;color:#fff;background:linear-gradient(90deg,var(--a),#ff4d70);
+  text-align:center;text-decoration:none;display:inline-flex;align-items:center;
+  justify-content:center;gap:6px;transition:transform .12s ease,opacity .2s ease,filter .2s ease;
+  font-family:inherit
+}
+.btn:active{transform:scale(.985)}
+.btn:hover{filter:brightness(1.06)}
+.btn.pin{background:linear-gradient(90deg,var(--p),#ff3b54)}
+.btn.sec{
+  flex:0 0 auto;background:#111115;color:var(--txt);border:1px solid var(--line);
+  padding:13px 15px
+}
+.btn.sec:hover{background:#17171c;border-color:var(--line-hover)}
+.btn.dl{
+  margin-top:14px;width:100%;
+  background:linear-gradient(90deg,#12b8b2,var(--b));color:#021615
+}
+.btn:disabled{opacity:.55;cursor:wait;filter:none}
+
+.err{
+  color:var(--err);margin-top:12px;text-align:center;font-size:.9rem;
+  min-height:1.2em;line-height:1.5
+}
+
+.res{
+  display:none;margin-top:16px;padding-top:16px;border-top:1px solid var(--line);
+  animation:fadeIn .22s ease
+}
 .meta{display:flex;gap:12px;align-items:center}
-.meta img{width:84px;height:112px;object-fit:cover;border-radius:10px;background:#0e0e14}
-.meta b{display:block;margin-bottom:4px;line-height:1.4;word-break:break-word}
-.meta small{color:var(--mut)}
-.drop{display:block;border:2px dashed var(--line);border-radius:14px;padding:28px 12px;text-align:center;color:var(--mut);cursor:pointer}
-.drop:hover{border-color:var(--b)}
+.meta img{
+  width:82px;height:110px;object-fit:cover;border-radius:10px;
+  background:#050507;border:1px solid var(--line);flex-shrink:0
+}
+.meta b{display:block;margin-bottom:5px;line-height:1.45;word-break:break-word;font-size:.96rem}
+.meta small{color:var(--mut);font-size:.82rem;display:inline-block}
+
+.drop{
+  display:flex;flex-direction:column;align-items:center;justify-content:center;gap:8px;
+  border:1.5px dashed #25252d;border-radius:14px;padding:30px 14px;
+  text-align:center;color:var(--mut);cursor:pointer;background:#050507;
+  transition:border-color .2s ease,background .2s ease,color .2s ease
+}
+.drop:hover,.drop.drag{
+  border-color:var(--b);background:#080c0d;color:var(--txt)
+}
+.drop .icon{font-size:1.5rem}
+.drop .title{font-weight:700;font-size:.94rem;color:var(--txt)}
+.drop .sub{font-size:.78rem;color:var(--mut)}
 .drop input{display:none}
-.checker{margin-top:14px;border-radius:12px;overflow:hidden;background:conic-gradient(#2a2a36 25%,#1d1d27 0 50%,#2a2a36 0 75%,#1d1d27 0) 0 0/20px 20px}
-.checker img{display:block;width:100%;max-height:420px;object-fit:contain}
-.bar{height:8px;background:#0e0e14;border-radius:6px;margin-top:14px;overflow:hidden;display:none}
-.bar i{display:block;height:100%;width:0;background:linear-gradient(90deg,var(--b),var(--a));transition:width .2s}
-.hint{color:var(--mut);font-size:.82rem;text-align:center;margin-top:10px;line-height:1.6}
-footer{color:var(--mut);font-size:.78rem;text-align:center;margin-top:20px;line-height:1.7}
+
+.checker{
+  margin-top:14px;border-radius:12px;overflow:hidden;border:1px solid var(--line);
+  background:conic-gradient(#1b1b20 25%,#111115 0 50%,#1b1b20 0 75%,#111115 0) 0 0/20px 20px
+}
+.checker img{display:block;width:100%;max-height:420px;object-fit:contain;margin:0 auto}
+
+.prog-wrap{display:none;margin-top:14px}
+.prog-head{
+  display:flex;justify-content:space-between;align-items:center;
+  font-size:.78rem;color:var(--mut);margin-bottom:6px
+}
+.bar{height:7px;background:#050507;border:1px solid var(--line);border-radius:999px;overflow:hidden}
+.bar i{
+  display:block;height:100%;width:0;
+  background:linear-gradient(90deg,var(--b),var(--a));transition:width .2s ease
+}
+
+.hint{
+  color:var(--mut);font-size:.8rem;text-align:center;margin-top:12px;line-height:1.65
+}
+footer{
+  color:#5c5c68;font-size:.76rem;text-align:center;margin-top:20px;line-height:1.75
+}
 </style>
 </head>
 <body>
 <main>
-  <h1><span>Box</span>F</h1>
+  <header>
+    <div class="brand">
+      <div class="logo">F</div>
+      <h1><span>Box</span> F</h1>
+    </div>
+    <span class="pill">Dark Mode</span>
+  </header>
 
-  <div class="tabs">
-    <button class="on" data-t="tt">TikTok</button>
-    <button data-t="pin">Pinterest</button>
-    <button data-t="bg">حذف الخلفية</button>
+  <div class="tabs" role="tablist">
+    <button class="on" data-t="tt" role="tab">TikTok</button>
+    <button data-t="pin" role="tab">Pinterest</button>
+    <button data-t="bg" role="tab">حذف الخلفية</button>
   </div>
 
   <!-- TikTok -->
   <section class="card pane on" id="tt">
-    <input id="tt-url" type="url" inputmode="url" placeholder="https://www.tiktok.com/@user/video/...">
+    <div class="field-wrap">
+      <input id="tt-url" type="url" inputmode="url" placeholder="https://www.tiktok.com/@user/video/...">
+      <button class="clear-btn" type="button" data-clear="tt-url" title="مسح">✕</button>
+    </div>
     <div class="row">
-      <button class="btn" id="tt-go">تحميل الفيديو</button>
-      <button class="btn sec" data-paste="tt-url">لصق</button>
+      <button class="btn" id="tt-go">جلب الفيديو</button>
+      <button class="btn sec" type="button" data-paste="tt-url">لصق</button>
     </div>
     <div class="err" id="tt-err"></div>
     <div class="res" id="tt-res">
-      <div class="meta"><img id="tt-th" referrerpolicy="no-referrer" alt=""><div><b id="tt-ti"></b><small id="tt-au"></small></div></div>
-      <a class="btn dl" id="tt-dl" href="#">تنزيل</a>
+      <div class="meta">
+        <img id="tt-th" referrerpolicy="no-referrer" alt="">
+        <div>
+          <b id="tt-ti"></b>
+          <small id="tt-au"></small>
+        </div>
+      </div>
+      <a class="btn dl" id="tt-dl" href="#">⬇ تحميل MP4 بدون علامة مائية</a>
     </div>
   </section>
 
   <!-- Pinterest -->
   <section class="card pane" id="pin">
-    <input id="pin-url" type="url" inputmode="url" placeholder="https://www.pinterest.com/pin/... أو pin.it/...">
+    <div class="field-wrap">
+      <input id="pin-url" type="url" inputmode="url" placeholder="https://www.pinterest.com/pin/... أو pin.it/...">
+      <button class="clear-btn" type="button" data-clear="pin-url" title="مسح">✕</button>
+    </div>
     <div class="row">
-      <button class="btn pin" id="pin-go">تحميل</button>
-      <button class="btn sec" data-paste="pin-url">لصق</button>
+      <button class="btn pin" id="pin-go">جلب الصورة / الفيديو</button>
+      <button class="btn sec" type="button" data-paste="pin-url">لصق</button>
     </div>
     <div class="err" id="pin-err"></div>
     <div class="res" id="pin-res">
-      <div class="meta"><img id="pin-th" referrerpolicy="no-referrer" alt=""><div><b id="pin-ti"></b><small id="pin-kind"></small></div></div>
+      <div class="meta">
+        <img id="pin-th" referrerpolicy="no-referrer" alt="">
+        <div>
+          <b id="pin-ti"></b>
+          <small id="pin-kind"></small>
+        </div>
+      </div>
       <a class="btn dl" id="pin-dl" href="#">⬇ تحميل</a>
     </div>
   </section>
 
   <!-- Remove BG -->
   <section class="card pane" id="bg">
-    <label class="drop">
+    <label class="drop" id="bg-drop">
       <input id="bg-file" type="file" accept="image/png,image/jpeg,image/webp">
-      <div>📷 اختر صورة (PNG / JPG / WebP)</div>
+      <div class="icon">📷</div>
+      <div class="title">اختر صورة أو اسحبها هنا</div>
+      <div class="sub">PNG · JPG · WebP</div>
     </label>
-    <div class="bar" id="bg-bar"><i id="bg-prog"></i></div>
+
+    <div class="prog-wrap" id="bg-prog-wrap">
+      <div class="prog-head">
+        <span id="bg-status">جارٍ التحضير...</span>
+        <span id="bg-pct">3%</span>
+      </div>
+      <div class="bar"><i id="bg-prog"></i></div>
+    </div>
+
     <div class="err" id="bg-err"></div>
+
     <div class="res" id="bg-res">
       <div class="checker"><img id="bg-out" alt=""></div>
       <a class="btn dl" id="bg-dl" href="#" download="no-background.png">⬇ تحميل PNG شفاف</a>
     </div>
-    <div class="hint">الرجاء الانتظار<br>جاري التحميل</div>
+
+    <div class="hint">
+      المعالجة تتم داخل متصفحك، والصورة لا تُرفع لأي خادم.<br>
+      أول استخدام يحمّل نموذج الذكاء الاصطناعي (قد يستغرق دقيقة).
+    </div>
   </section>
 
-  <footer>Developed by Fares</footer>
+  <footer>حمّل فقط المحتوى الذي تملكه أو لديك إذنه، واحترم حقوق صناع المحتوى.</footer>
 </main>
 
 <script type="module">
@@ -104,13 +255,31 @@ const $ = id => document.getElementById(id);
 // ---- Tabs ----
 document.querySelectorAll(".tabs button").forEach(b => b.onclick = () => {
   document.querySelectorAll(".tabs button,.pane").forEach(x => x.classList.remove("on"));
-  b.classList.add("on"); $(b.dataset.t).classList.add("on");
+  b.classList.add("on");
+  $(b.dataset.t).classList.add("on");
+});
+
+// ---- Clear buttons ----
+document.querySelectorAll("[data-clear]").forEach(btn => {
+  const input = $(btn.dataset.clear);
+  const toggle = () => btn.classList.toggle("show", input.value.trim().length > 0);
+  input.addEventListener("input", toggle);
+  btn.onclick = () => {
+    input.value = "";
+    toggle();
+    input.focus();
+  };
 });
 
 // ---- Paste buttons ----
 document.querySelectorAll("[data-paste]").forEach(b => b.onclick = async () => {
-  try { $(b.dataset.paste).value = (await navigator.clipboard.readText()).trim(); }
-  catch { alert("اسمح بالوصول للحافظة أو الصق يدويًا."); }
+  try {
+    const input = $(b.dataset.paste);
+    input.value = (await navigator.clipboard.readText()).trim();
+    input.dispatchEvent(new Event("input"));
+  } catch {
+    alert("اسمح بالوصول للحافظة أو الصق يدويًا.");
+  }
 });
 
 // ---- Generic fetcher ----
@@ -118,58 +287,117 @@ function setup(p, endpoint, label, onOk) {
   const go = $(p + "-go"), err = $(p + "-err"), res = $(p + "-res");
   const run = async () => {
     const url = $(p + "-url").value.trim();
-    err.textContent = ""; res.style.display = "none";
-    if (!url) { err.textContent = "ألصق الرابط أولًا."; return; }
-    go.disabled = true; go.textContent = "جارٍ التحميل...";
+    err.textContent = "";
+    res.style.display = "none";
+    if (!url) {
+      err.textContent = "ألصق الرابط أولًا.";
+      return;
+    }
+    go.disabled = true;
+    go.textContent = "جارٍ الجلب...";
     try {
-      const r = await fetch(endpoint, {method: "POST", headers: {"Content-Type": "application/json"}, body: JSON.stringify({url})});
+      const r = await fetch(endpoint, {
+        method: "POST",
+        headers: {"Content-Type": "application/json"},
+        body: JSON.stringify({url})
+      });
       const d = await r.json();
       if (!r.ok) throw new Error(d.error || "حدث خطأ");
-      onOk(d, url); res.style.display = "block";
-    } catch (e) { err.textContent = e.message; }
-    finally { go.disabled = false; go.textContent = label; }
+      onOk(d, url);
+      res.style.display = "block";
+    } catch (e) {
+      err.textContent = e.message;
+    } finally {
+      go.disabled = false;
+      go.textContent = label;
+    }
   };
   go.onclick = run;
   $(p + "-url").addEventListener("keydown", e => e.key === "Enter" && run());
 }
 
-setup("tt", "/api/info", "تحميل", (d, url) => {
-  $("tt-th").src = d.thumbnail || ""; $("tt-ti").textContent = d.title;
+setup("tt", "/api/info", "جلب الفيديو", (d, url) => {
+  $("tt-th").src = d.thumbnail || "";
+  $("tt-ti").textContent = d.title;
   $("tt-au").textContent = d.author ? "@" + d.author : "";
   $("tt-dl").href = "/api/download?url=" + encodeURIComponent(url);
 });
 
-setup("pin", "/api/pin/info", "تحميل", d => {
-  $("pin-th").src = d.thumbnail || ""; $("pin-ti").textContent = d.title;
-  $("pin-kind").textContent = d.kind === "video" ? "تنزيل";
-  $("pin-dl").textContent = d.kind === "video" ? "تنزيل";
+setup("pin", "/api/pin/info", "جلب الصورة / الفيديو", d => {
+  $("pin-th").src = d.thumbnail || "";
+  $("pin-ti").textContent = d.title;
+  $("pin-kind").textContent = d.kind === "video" ? "🎬 فيديو" : "🖼️ صورة بأعلى جودة";
+  $("pin-dl").textContent = d.kind === "video" ? "⬇ تحميل MP4" : "⬇ تحميل الصورة";
   $("pin-dl").href = "/api/pin/file?u=" + encodeURIComponent(d.media);
 });
 
 // ---- Background removal (in-browser) ----
 let lib = null, lastUrl = null;
-$("bg-file").onchange = async e => {
-  const f = e.target.files[0];
+const dropZone = $("bg-drop");
+
+["dragenter", "dragover"].forEach(ev => {
+  dropZone.addEventListener(ev, e => {
+    e.preventDefault();
+    dropZone.classList.add("drag");
+  });
+});
+["dragleave", "drop"].forEach(ev => {
+  dropZone.addEventListener(ev, e => {
+    e.preventDefault();
+    dropZone.classList.remove("drag");
+  });
+});
+dropZone.addEventListener("drop", e => {
+  const file = e.dataTransfer?.files?.[0];
+  if (file) processBgFile(file);
+});
+
+async function processBgFile(f) {
   if (!f) return;
-  const err = $("bg-err"), bar = $("bg-bar"), prog = $("bg-prog");
-  err.textContent = ""; $("bg-res").style.display = "none";
-  bar.style.display = "block"; prog.style.width = "3%";
+  const err = $("bg-err");
+  const wrap = $("bg-prog-wrap");
+  const prog = $("bg-prog");
+  const pct = $("bg-pct");
+  const status = $("bg-status");
+
+  err.textContent = "";
+  $("bg-res").style.display = "none";
+  wrap.style.display = "block";
+  status.textContent = "جارٍ تحميل النموذج والمعالجة...";
+  prog.style.width = "3%";
+  pct.textContent = "3%";
+
   try {
-    if (!lib) lib = await import("https://cdn.jsdelivr.net/npm/@imgly/background-removal@1.5.5/+esm");
+    if (!lib) {
+      lib = await import("https://cdn.jsdelivr.net/npm/@imgly/background-removal@1.5.5/+esm");
+    }
     const blob = await lib.removeBackground(f, {
       model: "isnet_quint8",
       output: {format: "image/png"},
-      progress: (key, cur, total) => { if (total) prog.style.width = Math.max(3, Math.round(cur / total * 100)) + "%"; }
+      progress: (key, cur, total) => {
+        if (total) {
+          const val = Math.max(3, Math.round(cur / total * 100));
+          prog.style.width = val + "%";
+          pct.textContent = val + "%";
+          status.textContent = key ? `جارٍ المعالجة (${key})...` : "جارٍ المعالجة...";
+        }
+      }
     });
     if (lastUrl) URL.revokeObjectURL(lastUrl);
     lastUrl = URL.createObjectURL(blob);
-    $("bg-out").src = lastUrl; $("bg-dl").href = lastUrl;
+    $("bg-out").src = lastUrl;
+    $("bg-dl").href = lastUrl;
     $("bg-res").style.display = "block";
   } catch (x) {
     console.error(x);
     err.textContent = "فشلت المعالجة. جرّب صورة أصغر أو متصفحًا آخر.";
-  } finally { bar.style.display = "none"; e.target.value = ""; }
-};
+  } finally {
+    wrap.style.display = "none";
+    $("bg-file").value = "";
+  }
+}
+
+$("bg-file").onchange = e => processBgFile(e.target.files[0]);
 </script>
 </body>
 </html>
