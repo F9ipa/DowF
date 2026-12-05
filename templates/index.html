@@ -31,9 +31,11 @@ header{
 }
 .brand{display:flex;align-items:center;justify-content:center;gap:10px}
 .logo{
-  width:38px;height:38px;border-radius:11px;
+  min-width:58px;height:36px;padding:0 10px;border-radius:11px;
   background:#09090b;border:1px solid var(--line);
-  display:grid;place-items:center;font-weight:900;font-size:1.05rem;letter-spacing:.4px;color:#fff
+  display:inline-flex;align-items:center;justify-content:center;
+  font-weight:900;font-size:.95rem;letter-spacing:.2px;color:#fff;
+  white-space:nowrap
 }
 h1{font-size:1.45rem;margin:0;font-weight:800;letter-spacing:.2px}
 h1 span{background:linear-gradient(90deg,var(--b),var(--a));-webkit-background-clip:text;background-clip:text;color:transparent}
@@ -166,7 +168,6 @@ footer{
   <header>
     <div class="brand">
       <div class="logo">Box-F</div>
-
     </div>
   </header>
 
@@ -245,11 +246,10 @@ footer{
       <div class="checker"><img id="bg-out" alt=""></div>
       <a class="btn dl" id="bg-dl" href="#" download="no-background.png">⬇ تحميل PNG شفاف</a>
     </div>
-
   </section>
 
   <footer>
-        <span class="pill">Developed by Fares</span>
+    <span class="pill">Developed by Fares</span>
   </footer>
 </main>
 
