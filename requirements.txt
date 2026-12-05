@@ -3,5 +3,3 @@ gunicorn==23.0.0
 requests==2.32.3
 beautifulsoup4==4.12.3
 pillow==10.4.0
-rembg
-onnxruntime
