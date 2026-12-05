@@ -88,15 +88,33 @@
       font-size: 0.92rem;
       line-height: 1.6;
     }
-    .status a {
+    .btn-group {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 10px;
+      margin-top: 10px;
+    }
+    .dl-btn {
       display: inline-block;
-      margin-top: 8px;
       padding: 10px 16px;
       border-radius: 8px;
       background: var(--success);
       color: #fff;
       text-decoration: none;
       font-weight: 600;
+      border: none;
+      cursor: pointer;
+      font-size: 0.92rem;
+    }
+    .direct-link {
+      display: inline-block;
+      padding: 10px 16px;
+      border-radius: 8px;
+      background: #1d4ed8;
+      color: #fff;
+      text-decoration: none;
+      font-weight: 600;
+      font-size: 0.92rem;
     }
     .preview-box {
       margin-top: 14px;
@@ -110,7 +128,7 @@
       max-height: 280px;
       border-radius: 8px;
     }
-    .error { color: var(--danger); }
+    .error { color: var(--danger); margin-top: 8px; }
     @media (max-width: 600px) {
       .tabs { grid-template-columns: repeat(2, 1fr); }
     }
@@ -171,11 +189,42 @@
       });
     });
 
-    async function handleLinkEndpoint(endpoint, inputEl, statusEl, btnEl, label, isVideo = false) {
+    async function downloadViaProxy(proxyUrl, fallbackUrl, filename, statusEl) {
+      try {
+        const res = await fetch(proxyUrl);
+        if (!res.ok) {
+          const errData = await res.json().catch(() => ({}));
+          statusEl.insertAdjacentHTML(
+            "beforeend",
+            `<div class="error">تعذر التحميل المباشر عبر الخادم (${res.status}): ${errData.error || "الرابط محمي من المصدر"}. استخدم زر "فتح الرابط المباشر".</div>`
+          );
+          if (fallbackUrl) {
+            window.open(fallbackUrl, "_blank", "noopener,noreferrer");
+          }
+          return;
+        }
+        const blob = await res.blob();
+        const dlUrl = URL.createObjectURL(blob);
+        const a = document.createElement("a");
+        a.href = dlUrl;
+        a.download = filename;
+        document.body.appendChild(a);
+        a.click();
+        a.remove();
+        setTimeout(() => URL.revokeObjectURL(dlUrl), 15000);
+      } catch {
+        statusEl.insertAdjacentHTML(
+          "beforeend",
+          '<div class="error">حدث خطأ أثناء تنزيل الملف. جرّب زر "فتح الرابط المباشر".</div>'
+        );
+      }
+    }
+
+    async function handleLinkEndpoint(endpoint, inputEl, statusEl, btnEl, label, filename, isVideo = false) {
       const url = inputEl.value.trim();
       statusEl.innerHTML = "";
       if (!url) {
-        statusEl.innerHTML = '<span class="error">يرجى إدخال الرابط أولاً.</span>';
+        statusEl.innerHTML = '<div class="error">يرجى إدخال الرابط أولاً.</div>';
         return;
       }
       const originalText = btnEl.textContent;
@@ -189,19 +238,30 @@
         });
         const data = await res.json();
         if (!res.ok) {
-          statusEl.innerHTML = `<span class="error">${data.error || "تعذر إتمام العملية."}</span>`;
+          statusEl.innerHTML = `<div class="error">${data.error || "تعذر إتمام العملية."}</div>`;
         } else {
-          const previewHtml = (isVideo || data.media_type === "video")
+          const mediaIsVideo = isVideo || data.media_type === "video";
+          const previewHtml = mediaIsVideo
             ? `<div class="preview-box"><video src="${data.media_url}" controls playsinline></video></div>`
             : `<div class="preview-box"><img src="${data.media_url}" alt="معاينة" /></div>`;
+
+          const authorText = data.author ? `<div>الحساب: ${data.author}</div>` : "";
           statusEl.innerHTML = `
             <div>تم تجهيز الملف بنجاح:</div>
+            ${authorText}
             ${previewHtml}
-            <a href="${data.proxy_url}">${label}</a>
+            <div class="btn-group">
+              <button type="button" class="dl-btn" id="dlActionBtn">${label}</button>
+              <a class="direct-link" href="${data.media_url}" target="_blank" rel="noopener noreferrer">فتح الرابط المباشر</a>
+            </div>
           `;
+
+          document.getElementById("dlActionBtn").addEventListener("click", () => {
+            downloadViaProxy(data.proxy_url, data.media_url, filename, statusEl);
+          });
         }
       } catch {
-        statusEl.innerHTML = '<span class="error">حدث خطأ في الاتصال بالخادم.</span>';
+        statusEl.innerHTML = '<div class="error">حدث خطأ في الاتصال بالخادم.</div>';
       } finally {
         btnEl.disabled = false;
         btnEl.textContent = originalText;
@@ -212,7 +272,7 @@
       const file = fileEl.files[0];
       statusEl.innerHTML = "";
       if (!file) {
-        statusEl.innerHTML = '<span class="error">يرجى اختيار ملف صورة أولاً.</span>';
+        statusEl.innerHTML = '<div class="error">يرجى اختيار ملف صورة أولاً.</div>';
         return;
       }
       const originalText = btnEl.textContent;
@@ -224,7 +284,7 @@
         const res = await fetch(endpoint, { method: "POST", body: fd });
         if (!res.ok) {
           const errData = await res.json().catch(() => ({}));
-          statusEl.innerHTML = `<span class="error">${errData.error || "فشلت معالجة الصورة."}</span>`;
+          statusEl.innerHTML = `<div class="error">${errData.error || "فشلت معالجة الصورة."}</div>`;
           return;
         }
         const blob = await res.blob();
@@ -242,7 +302,7 @@
         statusEl.innerHTML = `<div>تمت المعالجة وبدأ التنزيل.</div>${previewHtml}`;
         setTimeout(() => URL.revokeObjectURL(dlUrl), 15000);
       } catch {
-        statusEl.innerHTML = '<span class="error">حدث خطأ أثناء رفع أو معالجة الصورة.</span>';
+        statusEl.innerHTML = '<div class="error">حدث خطأ أثناء رفع أو معالجة الصورة.</div>';
       } finally {
         btnEl.disabled = false;
         btnEl.textContent = originalText;
@@ -251,12 +311,12 @@
 
     const ttBtn = document.getElementById("ttBtn");
     ttBtn.addEventListener("click", () =>
-      handleLinkEndpoint("/api/tiktok", document.getElementById("ttUrl"), document.getElementById("ttStatus"), ttBtn, "تحميل ملف الفيديو", true)
+      handleLinkEndpoint("/api/tiktok", document.getElementById("ttUrl"), document.getElementById("ttStatus"), ttBtn, "تحميل الفيديو", "tiktok_video.mp4", true)
     );
 
     const pinBtn = document.getElementById("pinBtn");
     pinBtn.addEventListener("click", () =>
-      handleLinkEndpoint("/api/pinterest", document.getElementById("pinUrl"), document.getElementById("pinStatus"), pinBtn, "تحميل ملف Pinterest", false)
+      handleLinkEndpoint("/api/pinterest", document.getElementById("pinUrl"), document.getElementById("pinStatus"), pinBtn, "تحميل ملف Pinterest", "pinterest_media.mp4", false)
     );
 
     const pngBtn = document.getElementById("pngBtn");
