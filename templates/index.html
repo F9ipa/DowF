@@ -45,12 +45,12 @@ h1 span{background:linear-gradient(90deg,var(--b),var(--a));-webkit-background-c
 }
 
 .tabs{
-  position:relative;display:grid;grid-template-columns:repeat(3,1fr);
+  position:relative;display:grid;grid-template-columns:repeat(4,1fr);
   background:var(--card);border:1px solid var(--line);border-radius:14px;padding:4px;margin-bottom:14px
 }
 .tabs button{
-  position:relative;z-index:1;padding:11px 6px;border:0;border-radius:10px;
-  background:transparent;color:var(--mut);font-size:.88rem;font-weight:700;
+  position:relative;z-index:1;padding:11px 2px;border:0;border-radius:10px;
+  background:transparent;color:var(--mut);font-size:.8rem;font-weight:700;
   cursor:pointer;transition:color .2s ease;font-family:inherit
 }
 .tabs button.on{color:#fff;background:#141418;box-shadow:inset 0 0 0 1px #24242b}
@@ -92,6 +92,8 @@ input[type=url]::placeholder{color:#52525e}
 .btn:active{transform:scale(.985)}
 .btn:hover{filter:brightness(1.06)}
 .btn.pin{background:linear-gradient(90deg,var(--p),#ff3b54)}
+.btn.snap{background:#fffc00;color:#000}
+.checker video{display:block;width:100%;max-height:420px;margin:0 auto;background:#000}
 .btn.sec{
   flex:0 0 auto;background:#111115;color:var(--txt);border:1px solid var(--line);
   padding:13px 15px
@@ -175,6 +177,7 @@ footer{
     <button class="on" data-t="tt" role="tab">TikTok</button>
     <button data-t="pin" role="tab">Pinterest</button>
     <button data-t="bg" role="tab">حذف الخلفية</button>
+    <button data-t="snap" role="tab">Snapchat</button>
   </div>
 
   <!-- TikTok -->
@@ -245,6 +248,26 @@ footer{
     <div class="res" id="bg-res">
       <div class="checker"><img id="bg-out" alt=""></div>
       <a class="btn dl" id="bg-dl" href="#" download="no-background.png">⬇ تحميل PNG شفاف</a>
+    </div>
+  </section>
+
+  <!-- Snapchat -->
+  <section class="card pane" id="snap">
+    <label class="drop" id="snap-drop">
+      <input id="snap-file" type="file" accept="image/*,video/*">
+      <div class="icon">👻</div>
+      <div class="title">اختر صورة أو فيديو أو اسحبها هنا</div>
+      <div class="sub">صورة · فيديو</div>
+    </label>
+
+    <div class="err" id="snap-err"></div>
+
+    <div class="res" id="snap-res">
+      <div class="checker">
+        <img id="snap-img" alt="" style="display:none">
+        <video id="snap-vid" controls playsinline muted style="display:none"></video>
+      </div>
+      <button class="btn dl snap" id="snap-send" type="button">إرسال إلى سناب شات</button>
     </div>
   </section>
 
@@ -402,6 +425,73 @@ async function processBgFile(f) {
 }
 
 $("bg-file").onchange = e => processBgFile(e.target.files[0]);
+
+// ---- Snapchat share ----
+let snapFile = null, snapUrl = null;
+const snapDrop = $("snap-drop");
+
+["dragenter", "dragover"].forEach(ev => snapDrop.addEventListener(ev, e => {
+  e.preventDefault();
+  snapDrop.classList.add("drag");
+}));
+["dragleave", "drop"].forEach(ev => snapDrop.addEventListener(ev, e => {
+  e.preventDefault();
+  snapDrop.classList.remove("drag");
+}));
+snapDrop.addEventListener("drop", e => loadSnap(e.dataTransfer?.files?.[0]));
+$("snap-file").onchange = e => loadSnap(e.target.files[0]);
+
+function loadSnap(f) {
+  const err = $("snap-err");
+  err.textContent = "";
+  if (!f) return;
+  const isImg = f.type.startsWith("image/"), isVid = f.type.startsWith("video/");
+  if (!isImg && !isVid) {
+    err.textContent = "اختر صورة أو فيديو فقط.";
+    return;
+  }
+  const ext = ({"image/jpeg": "jpg", "image/png": "png", "image/webp": "webp", "image/gif": "gif",
+                "video/mp4": "mp4", "video/quicktime": "mov", "video/webm": "webm"})[f.type]
+              || (isImg ? "jpg" : "mp4");
+  // اسم محايد حتى لا يظهر أي نص إضافي عند المشاركة
+  snapFile = new File([f], "snap." + ext, {type: f.type});
+
+  if (snapUrl) URL.revokeObjectURL(snapUrl);
+  snapUrl = URL.createObjectURL(snapFile);
+
+  const img = $("snap-img"), vid = $("snap-vid");
+  img.style.display = isImg ? "block" : "none";
+  vid.style.display = isVid ? "block" : "none";
+  if (isImg) { vid.removeAttribute("src"); img.src = snapUrl; }
+  else { img.removeAttribute("src"); vid.src = snapUrl; }
+  $("snap-res").style.display = "block";
+  $("snap-file").value = "";
+}
+
+$("snap-send").onclick = async () => {
+  if (!snapFile) return;
+  const err = $("snap-err");
+  err.textContent = "";
+  // مشاركة الملف فقط بدون title / text / url حتى لا يُضاف أي نص
+  const data = {files: [snapFile]};
+  if (navigator.canShare && navigator.canShare(data)) {
+    try {
+      await navigator.share(data);
+      return;
+    } catch (e) {
+      if (e.name === "AbortError") return;
+    }
+  }
+  // بديل: حفظ الملف ثم فتح سناب شات
+  const a = document.createElement("a");
+  a.href = snapUrl;
+  a.download = snapFile.name;
+  document.body.appendChild(a);
+  a.click();
+  a.remove();
+  err.textContent = "تم حفظ الملف. اخترته من المعرض داخل سناب شات.";
+  setTimeout(() => { location.href = "snapchat://"; }, 700);
+};
 </script>
 </body>
 </html>
