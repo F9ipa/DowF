@@ -454,7 +454,7 @@ function loadSnap(f) {
                 "video/mp4": "mp4", "video/quicktime": "mov", "video/webm": "webm"})[f.type]
               || (isImg ? "jpg" : "mp4");
   // اسم محايد حتى لا يظهر أي نص إضافي عند المشاركة
-  snapFile = new File([f], "snap." + ext, {type: f.type});
+  snapFile = new File([f], "snap." + ext, {type: f.type, lastModified: Date.now()});
 
   if (snapUrl) URL.revokeObjectURL(snapUrl);
   snapUrl = URL.createObjectURL(snapFile);
