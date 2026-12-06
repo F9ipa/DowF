@@ -441,7 +441,104 @@ const snapDrop = $("snap-drop");
 snapDrop.addEventListener("drop", e => loadSnap(e.dataTransfer?.files?.[0]));
 $("snap-file").onchange = e => loadSnap(e.target.files[0]);
 
-function loadSnap(f) {
+// ---- إضافة تاريخ للوسائط (لتفادي "منذ 57 عام" في سناب) ----
+const pad2 = n => String(n).padStart(2, "0");
+
+function buildExif(d) {
+  const ds = `${d.getFullYear()}:${pad2(d.getMonth() + 1)}:${pad2(d.getDate())} ` +
+             `${pad2(d.getHours())}:${pad2(d.getMinutes())}:${pad2(d.getSeconds())}\0`; // 20 بايت
+  const tiff = new Uint8Array(128);
+  const v = new DataView(tiff.buffer);
+  tiff[0] = 0x4D; tiff[1] = 0x4D;            // big-endian
+  v.setUint16(2, 0x2A); v.setUint32(4, 8);
+  v.setUint16(8, 2);                          // IFD0: 2 حقول
+  v.setUint16(10, 0x0132); v.setUint16(12, 2); v.setUint32(14, 20); v.setUint32(18, 38);  // DateTime
+  v.setUint16(22, 0x8769); v.setUint16(24, 4); v.setUint32(26, 1);  v.setUint32(30, 58);  // Exif IFD
+  v.setUint32(34, 0);
+  v.setUint16(58, 2);                         // Exif IFD: 2 حقول
+  v.setUint16(60, 0x9003); v.setUint16(62, 2); v.setUint32(64, 20); v.setUint32(68, 88);  // DateTimeOriginal
+  v.setUint16(72, 0x9004); v.setUint16(74, 2); v.setUint32(76, 20); v.setUint32(80, 108); // DateTimeDigitized
+  v.setUint32(84, 0);
+  for (let i = 0; i < 20; i++) {
+    const c = ds.charCodeAt(i);
+    tiff[38 + i] = c; tiff[88 + i] = c; tiff[108 + i] = c;
+  }
+  const hdr = new Uint8Array([0xFF, 0xE1, 0, 136, 0x45, 0x78, 0x69, 0x66, 0, 0]);
+  return [hdr, tiff];
+}
+
+async function imageWithDate(f) {
+  try {
+    const bmp = await createImageBitmap(f);
+    const MAX = 4096, k = Math.min(1, MAX / Math.max(bmp.width, bmp.height));
+    const c = document.createElement("canvas");
+    c.width = Math.round(bmp.width * k);
+    c.height = Math.round(bmp.height * k);
+    const ctx = c.getContext("2d");
+    ctx.fillStyle = "#fff";
+    ctx.fillRect(0, 0, c.width, c.height);
+    ctx.drawImage(bmp, 0, 0, c.width, c.height);
+    const jpg = await new Promise(r => c.toBlob(r, "image/jpeg", 0.95));
+    if (!jpg) return f;
+    const [hdr, tiff] = buildExif(new Date());
+    return new Blob([jpg.slice(0, 2), hdr, tiff, jpg.slice(2)], {type: "image/jpeg"});
+  } catch (e) {
+    console.warn(e);
+    return f;
+  }
+}
+
+// تعديل تاريخ الإنشاء داخل ملف MP4/MOV إذا كان فارغًا
+const MP4_EPOCH = 2082844800; // الفرق بين 1904 و 1970 بالثواني
+function patchMp4Boxes(v, start, end, now) {
+  while (start + 8 <= end) {
+    const size = v.getUint32(start);
+    if (size < 8 || start + size > end) break;
+    const type = String.fromCharCode(v.getUint8(start + 4), v.getUint8(start + 5),
+                                     v.getUint8(start + 6), v.getUint8(start + 7));
+    if (type === "trak" || type === "mdia") {
+      patchMp4Boxes(v, start + 8, start + size, now);
+    } else if (type === "mvhd" || type === "tkhd" || type === "mdhd") {
+      const ver = v.getUint8(start + 8), o = start + 12;
+      if (ver === 1) {
+        if (v.getUint32(o) === 0 && v.getUint32(o + 4) < MP4_EPOCH) {
+          v.setUint32(o, 0); v.setUint32(o + 4, now);
+          v.setUint32(o + 8, 0); v.setUint32(o + 12, now);
+        }
+      } else if (v.getUint32(o) < MP4_EPOCH) {
+        v.setUint32(o, now); v.setUint32(o + 4, now);
+      }
+    }
+    start += size;
+  }
+}
+
+async function videoWithDate(f) {
+  try {
+    let pos = 0;
+    while (pos + 8 <= f.size) {
+      const h = new DataView(await f.slice(pos, pos + 16).arrayBuffer());
+      let size = h.getUint32(0), hl = 8;
+      const type = String.fromCharCode(h.getUint8(4), h.getUint8(5), h.getUint8(6), h.getUint8(7));
+      if (size === 1) { size = Number(h.getBigUint64(8)); hl = 16; }
+      else if (size === 0) size = f.size - pos;
+      if (size < hl) break;
+      if (type === "moov") {
+        if (size > 64 * 1024 * 1024) return f;
+        const buf = await f.slice(pos, pos + size).arrayBuffer();
+        const now = Math.floor(Date.now() / 1000) + MP4_EPOCH;
+        patchMp4Boxes(new DataView(buf), hl, size, now);
+        return new Blob([f.slice(0, pos), buf, f.slice(pos + size)], {type: f.type});
+      }
+      pos += size;
+    }
+  } catch (e) {
+    console.warn(e);
+  }
+  return f;
+}
+
+async function loadSnap(f) {
   const err = $("snap-err");
   err.textContent = "";
   if (!f) return;
@@ -450,11 +547,21 @@ function loadSnap(f) {
     err.textContent = "اختر صورة أو فيديو فقط.";
     return;
   }
-  const ext = ({"image/jpeg": "jpg", "image/png": "png", "image/webp": "webp", "image/gif": "gif",
-                "video/mp4": "mp4", "video/quicktime": "mov", "video/webm": "webm"})[f.type]
-              || (isImg ? "jpg" : "mp4");
+  err.textContent = "جارٍ التجهيز...";
+
+  let blob = f, type = f.type, ext;
+  if (isImg && f.type !== "image/gif") {
+    blob = await imageWithDate(f);
+    type = blob.type || f.type;
+  } else if (isVid) {
+    blob = await videoWithDate(f);
+  }
+  ext = ({"image/jpeg": "jpg", "image/png": "png", "image/webp": "webp", "image/gif": "gif",
+          "video/mp4": "mp4", "video/quicktime": "mov", "video/webm": "webm"})[type]
+        || (isImg ? "jpg" : "mp4");
+
   // اسم محايد حتى لا يظهر أي نص إضافي عند المشاركة
-  snapFile = new File([f], "snap." + ext, {type: f.type, lastModified: Date.now()});
+  snapFile = new File([blob], "snap." + ext, {type, lastModified: Date.now()});
 
   if (snapUrl) URL.revokeObjectURL(snapUrl);
   snapUrl = URL.createObjectURL(snapFile);
@@ -466,6 +573,7 @@ function loadSnap(f) {
   else { img.removeAttribute("src"); vid.src = snapUrl; }
   $("snap-res").style.display = "block";
   $("snap-file").value = "";
+  err.textContent = "";
 }
 
 $("snap-send").onclick = async () => {
